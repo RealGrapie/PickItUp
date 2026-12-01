@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/watch.png" alt="Watchapp на Pebble 2 Duo, Pebble Time (QR), Time Round, Time 2, Round 2 и первом Pebble">
+  <img src="docs/screenshots/watch.png" alt="Watchapp на Pebble 2 Duo, Pebble Time (QR Wildberries), Time Round, Time 2, Round 2 (Wildberries) и первом Pebble (список аккаунтов)">
 </p>
 
 <p align="center">
