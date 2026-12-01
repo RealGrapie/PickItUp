@@ -7,7 +7,7 @@
 <h1 align="center">PickItUp!</h1>
 
 <p align="center">
-  Ozon order-pickup barcode on your Pebble. Show the watch at the pickup point instead of
+  Ozon and Wildberries pickup codes on your Pebble. Show the watch at the pickup point instead of
   reaching for the phone.
 </p>
 
@@ -28,19 +28,22 @@
 
 ## How it works
 
-- **Android companion** — you log in to Ozon once inside the app; it fetches your pickup
-  barcode and sends it to the watch. It wakes up on its own when the watch asks for the code,
-  and can refresh it in the background (every N hours or daily at a set time).
-- **Watchapp** — draws the Code 128 barcode itself and keeps it on the watch, so it works
-  without a phone connection. One build for every Pebble: Pebble, Pebble Steel, Pebble Time,
+- **Android companion** — you log in to Ozon or Wildberries once inside the app; it fetches your
+  pickup code and sends it to the watch. Several accounts fit on one phone (e.g. the family's,
+  or Ozon and Wildberries side by side): swipe between their codes. It wakes up on its own when
+  the watch asks for the code, and can refresh it in the background (every N hours or daily at a
+  set time). Ozon accounts moved to another country's site (ozon.by, ozon.kz...) work too.
+- **Watchapp** — draws the code itself (Ozon: a Code 128 barcode, Wildberries: a QR code) and
+  keeps it on the watch, so it works without a phone connection; Wildberries gives a week of
+  daily codes and the watch moves to the next one at midnight by itself. One build for every Pebble: Pebble, Pebble Steel, Pebble Time,
   Time Steel, Time Round, Pebble 2, Pebble 2 Duo, Pebble Time 2, Pebble Round 2.
 
 Watch buttons: SELECT — barcode / QR, hold SELECT — link to the phone app
-(BACK closes it), UP — refresh. The footer shows when the code was updated ("upd today 14:05",
-or "outdated").
+(BACK closes it), UP / DOWN — previous / next account (with two or more, the watchapp opens on a
+list of accounts). The footer shows when the code was updated ("upd today 14:05", or "outdated").
 
 The companion is a Material 3 app with light and dark themes, Material You colours and a Russian
-or English interface. It shows the same barcode on the phone, which watch is connected and whether it got the code,
+or English interface. It shows the same code on the phone, which watch is connected and whether it got each code,
 and has a demo mode for screenshots. It checks GitHub Releases for new versions by itself and
 installs an update in two taps (Android asks once to allow installs from PickItUp!).
 
@@ -49,7 +52,7 @@ installs an update in two taps (Android asks once to allow installs from PickItU
 Requires Android 12+ and the Pebble app (Core Devices).
 
 1. Download `pickitup.apk` (the GitHub button below or [Releases](https://github.com/RealGrapie/PickItUp/releases/latest)),
-   install it and log in to Ozon.
+   install it and log in to Ozon or Wildberries.
 2. Install the watchapp from the Pebble App Store or Rebble, or sideload `pickitup.pbw` from the
    same release via the Pebble app.
 
@@ -63,7 +66,7 @@ Requires Android 12+ and the Pebble app (Core Devices).
 
 ## Build
 
-- Watch: Pebble SDK 4.33 — `cd watch && pebble build` → `build/watch.pbw`
+- Watch: Pebble SDK 4.44 — `cd watch && pebble build` → `build/watch.pbw`
 - Android: `cd android && ./gradlew assembleRelease` (JDK 17+, Android SDK 37) →
   `app/build/outputs/apk/release/app-release.apk`. Unit tests: `./gradlew testDebugUnitTest`.
 
@@ -74,16 +77,17 @@ push.
 
 ## Privacy
 
-Your Ozon login stays in the app's WebView on your phone. PickItUp! itself has no analytics,
-trackers or servers: it only opens the Ozon website (which loads Ozon's own scripts, as in a
-browser) and sends the code to the Pebble app on the same phone.
-Anyone who has your barcode can collect your orders, so don't post screenshots of it.
+Your logins stay in the app's WebView on your phone (one separate profile per account).
+PickItUp! itself has no analytics, trackers or servers: it only talks to the marketplaces' own
+websites (which load their own scripts, as in a browser) and sends the code to the Pebble app on
+the same phone. Anyone who has your code can collect your orders, so don't post screenshots of it.
 
 ## Disclaimer
 
-PickItUp! is an unofficial app and is not affiliated with, endorsed by or connected to Ozon.
-"Ozon" is a trademark of its respective owner. The app uses the Ozon website the same way a
-browser does, on behalf of the logged-in user; your session stays on your phone.
+PickItUp! is an unofficial app and is not affiliated with, endorsed by or connected to Ozon or
+Wildberries. "Ozon" and "Wildberries" are trademarks of their respective owners. The app uses
+their websites the same way a browser does, on behalf of the logged-in user; your session stays
+on your phone.
 
 ## Contributing
 
@@ -97,8 +101,9 @@ PickItUp! is written mostly with AI (Claude Code) and developed through AI-assis
 
 ## Roadmap
 
-- [ ] Several Ozon accounts on one phone (e.g. for the family), switching between their codes on the watch
-- [ ] Other marketplaces
+- [ ] More marketplaces
+- [x] Several accounts on one phone, switching between their codes on the watch (1.6)
+- [x] Wildberries (1.6)
 - [x] The morning update comes exactly on time (1.5)
 - [x] The Ozon login no longer drops after a few days (1.5)
 - [x] No Ozon requests through a VPN (1.5)
