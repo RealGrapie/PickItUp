@@ -297,16 +297,19 @@ class MainActivity : BaseActivity() {
         val expanded by remember(scrolls) { derivedStateOf { (scrolls.getOrNull(pager.currentPage)?.value ?: 0) < 40 } }
         val refreshAll = { if (!busy) BarcodeSync.refreshAllAndSend(this@MainActivity) }
         val pullAt = with(LocalDensity.current) { 72.dp.toPx() }
-        val refresher = remember(pullAt) { PullRefresh(scope, pullAt) { BarcodeSync.refreshAllAndSend(this@MainActivity) } }
-        refresher.enabled = canRefresh && !busy
+        // A pull refreshes only the code shown (the FAB still refreshes every account).
+        val shownAccount by rememberUpdatedState(account)
+        val refresher = remember(pullAt) { PullRefresh(scope, pullAt) { BarcodeSync.refreshAndSend(this@MainActivity, shownAccount) } }
+        val accountLoggedIn by account.loggedIn.collectAsStateWithLifecycle()
+        refresher.enabled = (demo || accountLoggedIn) && !busy
         val busyNow by rememberUpdatedState(busy)
-        // Let go past the line: the gap stays until every account is fetched, then says done (or just closes).
+        // Let go past the line: the gap stays until that code is fetched, then says done (or just closes).
         LaunchedEffect(refresher.phase) {
             if (refresher.phase != PullRefresh.Phase.REFRESHING) return@LaunchedEffect
+            val pulled = shownAccount
             withTimeoutOrNull(1500) { snapshotFlow { busyNow }.first { it } }
             snapshotFlow { busyNow }.first { !it }
-            val ok = accounts.all { !(it.loggedIn.value || demo) || !BarcodeSync.isStale(it.shown.value) }
-            refresher.finished(ok)
+            refresher.finished(!BarcodeSync.isStale(pulled.shown.value))
         }
 
         // Fixed bar: the content fits the screen, so nothing collapses or scrolls for no reason.
