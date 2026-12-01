@@ -29,6 +29,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -281,7 +285,7 @@ fun UpdateCard(modifier: Modifier = Modifier, skippable: Boolean = false) {
         // Same style as "About": opens fully, closes with a swipe down, a scrim tap or back.
         ModalBottomSheet(onDismissRequest = { showNotes = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+                Modifier.fillMaxWidth().noSheetOverdrag().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(s.whatsNewIn(r.version), style = MaterialTheme.typography.headlineSmall)
@@ -298,3 +302,15 @@ fun UpdateCard(modifier: Modifier = Modifier, skippable: Boolean = false) {
         }
     }
 }
+
+/**
+ * A drag up inside a sheet only scrolls its content and never pulls the sheet itself above its
+ * open position: with content that just fits the screen the sheet kept bouncing between the
+ * screen top and its own height ("shaking"). Put before verticalScroll.
+ */
+fun Modifier.noSheetOverdrag(): Modifier = nestedScroll(object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        if (available.y < 0) Offset(0f, available.y) else Offset.Zero
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
+        if (available.y < 0) Velocity(0f, available.y) else Velocity.Zero
+})
