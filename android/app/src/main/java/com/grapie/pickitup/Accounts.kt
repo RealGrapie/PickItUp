@@ -11,8 +11,6 @@ interface ProviderClient {
     /** Ozon: from the account's cookies, which loads Chromium, so only where a WebView runs anyway. */
     fun isLoggedIn(account: Account): Boolean
     fun logout(account: Account)
-    /** The page [LoginActivity] opens to log in (CDEK: a fresh PKCE request each time). */
-    fun loginUrl(account: Account): String = account.provider.loginUrl
 
     /** A WebView showing this marketplace's site (login page, orders), before it loads anything. */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -36,14 +34,11 @@ enum class Provider(
     // The bare Ozon ID form: one tap shorter than going through the account page.
     OZON("ozon", "Ozon", "Ozon", "https://www.ozon.ru/", "https://www.ozon.ru/ozonid-lite", "https://www.ozon.ru/my/orderlist"),
     // The account page sends a guest to WB ID (phone + SMS) and comes back here once logged in.
-    WB("wb", "WB", "Wildberries", "https://www.wildberries.ru/", "https://www.wildberries.ru/lk", "https://www.wildberries.ru/lk/myorders/delivery"),
-    // The login URL is made per attempt (PKCE): CdekClient.loginUrl.
-    CDEK("cdek", "CDEK", "CDEK", "https://my.cdek.ru/", CdekClient.REDIRECT, CdekClient.REDIRECT);
+    WB("wb", "WB", "Wildberries", "https://www.wildberries.ru/", "https://www.wildberries.ru/lk", "https://www.wildberries.ru/lk/myorders/delivery");
 
     val client: ProviderClient get() = when (this) {
         OZON -> OzonClient
         WB -> WbClient
-        CDEK -> CdekClient
     }
 
     /** One of the app's texts about Ozon, about this marketplace instead (the name isn't declined in RU). */
@@ -82,14 +77,6 @@ class Account internal constructor(
     /** The last request said the login is gone (the main screen offers to log in again). */
     val loginNeeded = MutableStateFlow(false)
     val busy = MutableStateFlow(false)
-    /** When the last refresh found no code because nothing waits to be picked up (CDEK); 0 = not so. */
-    val emptyAt = MutableStateFlow(prefs.getLong("emptyAt", 0L))
-
-    fun setEmpty(at: Long) {
-        if (at == emptyAt.value) return
-        prefs.edit().putLong("emptyAt", at).apply()
-        emptyAt.value = at
-    }
     /** Why the last refresh failed (null = it worked); persisted, so a failed background refresh shows too. */
     val lastError = MutableStateFlow(prefs.getString("lastError", null))
 
@@ -284,13 +271,41 @@ object Accounts {
             migrate()
             ids = listOf(FIRST_ID)
         }
+        dropUnknown(ids)
         list.value = ids.mapNotNull(::load)
         if (list.value.isEmpty()) list.value = listOf(load(FIRST_ID)!!)
+        if (list.value.size != ids.size) {
+            saveIds()
+            // The watch keeps codes by position, and the ones after a dropped account moved up.
+            list.value.forEach { it.markOnWatch(null) }
+        }
         list.value.forEach { a ->
             // Builds before the login cache had only the cookie: read it once.
             if (!a.hasLoginState()) a.setLoggedIn(a.provider.client.isLoggedIn(a))
             a.updateShown()
         }
+    }
+
+    /**
+     * Accounts of a marketplace this build no longer has (one was in a beta) are forgotten
+     * with their code and WebView profile. If nothing else is left, the first stays as an empty Ozon one.
+     */
+    private fun dropUnknown(ids: List<String>) {
+        val dropped = ids.filter { Provider.byId(prefs.getString("$it.provider", null)) == null }
+        if (dropped.isEmpty()) return
+        val keep = dropped.first().takeIf { dropped.size == ids.size }
+        for (id in dropped) {
+            val profile = prefs.getString("$id.profile", null)
+            context.deleteSharedPreferences("account_$id")
+            if (id == keep) {
+                prefs.edit().putString("$id.provider", Provider.OZON.id).remove("$id.name").commit()
+                continue
+            }
+            prefs.edit().remove("$id.provider").remove("$id.profile").remove("$id.name").commit()
+            if (profile != null && profile != WebProfiles.DEFAULT)
+                runCatching { androidx.webkit.ProfileStore.getInstance().deleteProfile(profile) }
+        }
+        DebugLog.d("accounts", "dropped ${dropped.size} account(s) of a removed marketplace${if (keep != null) ", the first is an empty Ozon one now" else ""}")
     }
 
     private fun accountPrefs(id: String) = context.getSharedPreferences("account_$id", Context.MODE_PRIVATE)

@@ -2,8 +2,6 @@ package com.grapie.pickitup
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -166,17 +164,13 @@ class LoginActivity : ComponentActivity() {
     }
 
     private val ozon get() = account.provider == Provider.OZON
-    private val wb get() = account.provider == Provider.WB
-    private val cdek get() = account.provider == Provider.CDEK
     /** When the in-flight localStorage read (WB) started, 0 = none. A read sent while the page
      *  navigates never calls back, so a stale one is given up after [READ_TIMEOUT_MS]. */
     private var readingSince = 0L
 
     private fun checkLoggedIn() {
         if (finishing) return
-        // CDEK: the login ends with our own redirect (shouldOverrideUrlLoading), nothing to poll.
-        if (cdek) return
-        if (wb) {
+        if (!ozon) {
             // Wildberries: the site keeps the token in localStorage once WB ID sends it back here.
             val now = System.currentTimeMillis()
             if (readingSince != 0L && now - readingSince < READ_TIMEOUT_MS) return
@@ -197,38 +191,6 @@ class LoginActivity : ComponentActivity() {
         // A new login, not a lost rotation: the main screen refreshes before this page is gone.
         OzonClient.noteLogin(account)
         loggedIn()
-    }
-
-    /**
-     * CDEK login in two steps. 1: the user logs in; that redirect's code is left to the site (it logs
-     * the cabinet in, and the redirect sets the SSO cookies). Taking it ourselves broke the cabinet:
-     * the site then tried the used code too and CDEK ended the session. 2: a silent request
-     * (`prompt=none`, the SSO cookies answer it) gives a second code that only we see.
-     */
-    private var cdekSilent = false
-
-    private fun cdekSecondStep() {
-        if (finishing || cdekSilent) return
-        cdekSilent = true
-        WebProfiles.cookies(account.profile).flush()
-        DebugLog.d("site", "CDEK step 2 (silent); SSO cookies: ${CdekClient.ssoCookieNames(account)}")
-        web.loadUrl(CdekClient.loginUrl(account, silent = true))
-    }
-
-    private fun finishCdekLogin(url: Uri) {
-        finishing = true
-        DebugLog.d("site", "CDEK login redirect, exchanging the code")
-        lifecycleScope.launch {
-            if (CdekClient.finishLogin(account, url)) {
-                WebProfiles.cookies(account.profile).flush()
-                loggedIn()
-            } else {
-                finishing = false
-                cdekSilent = false
-                Toast.makeText(this@LoginActivity, AppSettings.strings().cdekLoginFailed, Toast.LENGTH_LONG).show()
-                web.loadUrl(CdekClient.loginUrl(account))
-            }
-        }
     }
 
     private fun loggedIn() {
@@ -260,32 +222,12 @@ class LoginActivity : ComponentActivity() {
             // and the cookie watcher closes the window.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                if (loginMode && cdek && !finishing && CdekClient.isLoginRedirect(account, url)) {
-                    if (!cdekSilent) {
-                        // Step 1 came back: the site gets this page and code (see cdekSilent).
-                        DebugLog.d("site", "CDEK step 1 done, the site logs in")
-                        handler.postDelayed(::cdekSecondStep, 6000)  // if its page never finishes
-                        return false
-                    }
-                    // Step 2: ours alone; the site never sees this code.
-                    finishCdekLogin(url)
-                    return true
-                }
-                // Step 2 refused (no SSO session after all): back to the normal login.
-                if (loginMode && cdek && cdekSilent && !finishing && url.toString().startsWith(CdekClient.REDIRECT) && url.getQueryParameter("error") != null) {
-                    DebugLog.d("site", "CDEK silent login refused: ${url.getQueryParameter("error")}")
-                    cdekSilent = false
-                    view.loadUrl(CdekClient.loginUrl(account))
-                    return true
-                }
                 if (url.scheme == "http" || url.scheme == "https") return false
                 openExternally(url.toString())
                 return true
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                if (cdek && request.url.host == "sso.cdek.ru" && request.url.path.orEmpty().contains("/protocol/"))
-                    DebugLog.d("site", "CDEK SSO ${request.method} ${request.url.path}${if (request.isForMainFrame) " (document)" else ""}")
                 if (request.url.host == "www.ozon.ru" && (request.isForMainFrame || request.url.path.orEmpty().startsWith("/api/")))
                     DebugLog.d("site", "${request.method} ${DebugLog.url(request.url.toString())}${if (request.isForMainFrame) " (document)" else ""}")
                 return null
@@ -325,9 +267,6 @@ class LoginActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 // A rotated pair from this document load goes to disk at once (swipe from Recents kills us).
                 WebProfiles.cookies(account.profile).flush()
-                // Step 1's site page is in: give the site a moment to log itself in, then step 2.
-                if (loginMode && cdek && !cdekSilent && !finishing && Uri.parse(url).host == "my.cdek.ru")
-                    handler.postDelayed(::cdekSecondStep, 2500)
                 if (loginMode) checkLoggedIn()
             }
 
@@ -349,10 +288,9 @@ class LoginActivity : ComponentActivity() {
         }
         DebugLog.d("site", "opened for account $account, ${if (loginMode) "login" else "page " + DebugLog.url(pageUrl)}")
         if (ozon) DebugLog.tokens("site", "tokens at open", account)
-        if (cdek) DebugLog.d("site", "CDEK SSO cookies at open: ${CdekClient.ssoCookieNames(account)}")
         if (loginMode) {
             wasGuest = !account.provider.client.isLoggedIn(account)
-            startToken = if (ozon) OzonClient.accessToken(account) else if (wb) WbClient.token(account) else null
+            startToken = if (ozon) OzonClient.accessToken(account) else WbClient.token(account)
             handler.postDelayed(loginWatcher, 1000)
         }
         onBackPressedDispatcher.addCallback(this, webBack)
@@ -371,7 +309,7 @@ class LoginActivity : ComponentActivity() {
             }
         }
 
-        if (savedInstanceState == null) web.loadUrl(pageUrl ?: account.provider.client.loginUrl(account)) else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) web.loadUrl(pageUrl ?: account.provider.loginUrl) else web.restoreState(savedInstanceState)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -522,7 +460,7 @@ class LoginActivity : ComponentActivity() {
         if (ozon) {
             OzonClient.noteTokens(account)
             if (!finishing) account.setLoggedIn(OzonClient.isLoggedIn(account))
-        } else if (wb && !finishing) {
+        } else if (!finishing) {
             // Any WB page (orders) may have renewed the token: keep the newest valid one.
             WbClient.readToken(web) { t ->
                 if (t != null && t != WbClient.token(account) && WbClient.expiry(t) > System.currentTimeMillis()) {

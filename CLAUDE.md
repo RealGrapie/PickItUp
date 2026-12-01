@@ -17,7 +17,6 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   WebProfiles.kt        per-account WebView profiles (androidx.webkit Profile API): cookies, storage
   OzonClient.kt         hidden-WebView fetch of the barcode, login/cookie checks (per account)
   WbClient.kt           Wildberries: token from the site's localStorage, week of QR codes over plain HTTPS
-  CdekClient.kt         CDEK: own PKCE login on sso.cdek.ru, offline refresh token, pickup code over plain HTTPS
   Net.kt                is this app's traffic on a VPN (per-UID default network)
   BarcodeSync.kt        fetch + push to the watch, WatchKeys (AppMessage keys, watch UUID)
   WatchListenerService  bound by the Pebble app when the watchapp sends a request
@@ -208,18 +207,6 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   remembers it per account (`siteUrl`, prefs "site"; token prints / debug cookies read from it). The
   stubs and SW guard cover all Ozon hosts. `isLoggedIn` still reads ozon.ru (the RU session stays).
   A Russian account opened on ozon.by is bounced back to ozon.ru (sometimes via an antibot page).
-- CDEK (2026-11-28, research/cdek-pickup-code.md): LoginActivity opens `CdekClient.loginUrl` (Keycloak
-  `client_id=superapp`, PKCE, `offline_access`, redirect `https://my.cdek.ru/lkfl`) and catches that
-  redirect in `shouldOverrideUrlLoading` (state must match) -> code exchanged over HttpURLConnection ->
-  refresh token (1 year, rotated on every use) in the account's prefs. Fetch = refresh -> 5-min access ->
-  `GET my.cdek.ru/api/lkfl/v2/pickupCodes/all`. `{"data":null}` = `FetchResult.Empty`: code cleared,
-  `Account.emptyAt`, card "Нет заказов к получению", watch gets an empty Code + Status "Nothing to pick up".
-  A real `pickupCodeInfo.barCode` (Code 128) was not seen live yet. Login = two steps (for "My orders"):
-  1. the user's login; its redirect is NOT ours: it loads and the site logs itself in (cancelling it
-  dropped the SSO cookies; exchanging its code ourselves made the site try the used code too and
-  CDEK ended the session); 2. a silent `prompt=none` request (SSO cookies) whose redirect only we
-  see (cancelled, code exchanged). `error=` on step 2 -> back to step 1. `shouldInterceptRequest`
-  is not called for redirect targets, so blanking a page there does not work.
 - Refresh errors: `Account.lastError` (persisted) -> red "Не удалось обновить" tag on the code card
   (tap = message + retry) and the chip's red dot; cleared by the next Ok / LoginNeeded.
 - Login tokens rotate (Reqable capture, 2026-11-01): `__Secure-access-token` lives 2 h
@@ -352,8 +339,8 @@ contain session tokens too; the original research captures were removed once the
 ## Roadmap
 
 - [ ] Multi-account: several Ozon accounts (e.g. family) on one phone, switch / cycle codes on the watch.
-- [ ] Other marketplaces: research first (WB has one personal code like Ozon; Avito / AliExpress /
-  CDEK have per-parcel codes - would need a provider interface and a list of codes on the watch).
+- [ ] Other marketplaces: research first (WB done; Avito / AliExpress have per-parcel codes - would
+  need a list of codes on the watch).
 - [x] Morning refresh on time (exact alarm + expedited job, 1.5).
 - [x] Ozon session lost to token rotation (1.5).
 - [x] No Ozon requests through a VPN, split tunneling respected (1.5).
@@ -361,7 +348,11 @@ contain session tokens too; the original research captures were removed once the
 Not planned (dropped by the user): a watch "Outdated" screen instead of the old code (built
 2026-11-02, patch in `backup/watch-outdated-screen.patch`, gitignored), teens barcode, launching the watchapp from the phone,
 an in-app watchapp updater (the Pebble app updates it from the stores), Ozon orders / notifications, Pochta Rossii (code = on-device TOTP after a DSKPP device
-registration, see `research/pochta-pickup-code.md`; too hard, hardly used; dropped 2026-11-28).
+registration, see `research/pochta-pickup-code.md`; too hard, hardly used; dropped 2026-11-28),
+CDEK (worked in 1.6-beta.4: PKCE login, pickup codes, sending orders; dropped 2026-12-01; patches +
+`CdekClient.kt` in `backup/cdek/`, gitignored, notes in `research/cdek-pickup-code.md`).
+`Accounts.dropUnknown` forgets accounts of a removed marketplace on start (the first one becomes an
+empty Ozon account if nothing else is left), so a provider can be removed without crashing old installs.
 
 - Real-life use (pickup point scan etc.) was tested by the user.
 - License: MIT (`LICENSE`, `README.md` with the "unofficial, not affiliated with Ozon" disclaimer).
