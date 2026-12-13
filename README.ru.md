@@ -1,4 +1,8 @@
-<p align="right"><a href="README.md">English</a> | <b>Русский</b></p>
+<div align="right">
+
+[English](README.md) | **Русский**
+
+</div>
 
 <p align="center">
   <img src="docs/logo.svg" width="128" height="128" alt="Логотип PickItUp!">
