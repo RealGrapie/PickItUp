@@ -47,7 +47,10 @@ object BarcodeSync {
     /** Watch footer while "I have a Pebble" is off (ASCII, fits a 144 px line). */
     private const val STATUS_WATCH_OFF = "Off in phone app"
 
-    fun isStale(b: Barcode?) = b == null || RefreshSchedule.isStale(b.fetchedAt)
+    fun isStale(b: Barcode?) = b == null || b.expired() || RefreshSchedule.isStale(b.fetchedAt)
+
+    /** The watch keeps this many accounts; the rest stay on the phone. */
+    const val WATCH_SLOTS = 4
 
     /** Called from the UI. */
     fun refreshAndSend(context: Context, account: Account = Accounts.active) = scope.launch {
@@ -112,7 +115,8 @@ object BarcodeSync {
                 is FetchResult.Error -> "Update failed"
             }
             pending -= a
-            sendToWatch(context, { results[it] ?: if (it in pending) "Updating..." else "" }, force = true, only = a)
+            // Not forced: "I have a Pebble" may have been turned off during the fetch.
+            sendToWatch(context, { results[it] ?: if (it in pending) "Updating..." else "" }, only = a)
         }
     }
 
@@ -151,7 +155,8 @@ object BarcodeSync {
             } finally {
                 account.busy.value = false
             }
-            return@withLock FetchResult.Ok(account.shown.value!!)
+            // Demo turned off meanwhile: the sample code is gone, nothing was fetched.
+            return@withLock account.shown.value?.let { FetchResult.Ok(it) } ?: FetchResult.Error("demo off")
         }
         if (!account.loggedIn.value) {
             DebugLog.d("sync", "refresh skipped: account $account logged out")
@@ -218,14 +223,15 @@ object BarcodeSync {
         val sender = DefaultPebbleSender(context.applicationContext)
         var res: Map<*, TransmissionResult>? = null
         try {
-            for (i in accounts.indices.reversed()) {
+            val slots = minOf(accounts.size, WATCH_SLOTS)
+            for (i in (0 until slots).reversed()) {
                 val account = accounts[i]
                 if (only != null && account != only) continue
                 val b = account.shown.value
                 val st = status(account).ifEmpty { if (!account.loggedIn.value && !BarcodeStore.demo.value) "Log in on phone" else "" }
                 val dict = buildMap {
                     put(WatchKeys.INDEX, PebbleDictionaryItem.Int32(i))
-                    put(WatchKeys.COUNT, PebbleDictionaryItem.Int32(accounts.size))
+                    put(WatchKeys.COUNT, PebbleDictionaryItem.Int32(slots))
                     put(WatchKeys.NAME, PebbleDictionaryItem.Text(WatchNames.label(account, accounts)))
                     if (b != null) {
                         put(WatchKeys.CODE, PebbleDictionaryItem.Text(b.code))
@@ -234,10 +240,15 @@ object BarcodeSync {
                         put(WatchKeys.FORMAT, PebbleDictionaryItem.Int32(b.format.watchValue))
                         // Only for day codes: a watchapp before 1.6 has a 256-byte inbox and would drop
                         // the whole message (Ozon messages stay as small as they were).
-                        val next = if (BarcodeStore.demo.value) emptyList() else account.upcoming()
-                        if (b.format == CodeFormat.QR) put(WatchKeys.DAYS, PebbleDictionaryItem.Text(WatchNames.days(next)))
-                    } else if (!account.loggedIn.value) {
-                        // Logged out: an empty code makes the watch forget the one it stored.
+                        // An Ozon code gets empty days: a watchapp before 1.6.1 would otherwise keep the days
+                        // of a Wildberries account that had this slot before and switch to them at midnight.
+                        put(WatchKeys.DAYS, PebbleDictionaryItem.Text(when {
+                            b.format != CodeFormat.QR || BarcodeStore.demo.value -> ""
+                            else -> WatchNames.days(account.upcoming(), account.days.lastOrNull()?.let { it.validFrom + Barcode.DAY_MS })
+                        }))
+                    } else {
+                        // No code (logged out, or logged in and the first one not here yet): an empty code
+                        // makes the watch forget the one in this slot, which may be another account's.
                         put(WatchKeys.CODE, PebbleDictionaryItem.Text(""))
                     }
                     put(WatchKeys.STATUS, PebbleDictionaryItem.Text(st))
@@ -249,7 +260,7 @@ object BarcodeSync {
                     BarcodeStore.setDeliveredAt(System.currentTimeMillis())
                 } else if (res == null && BarcodeStore.demo.value) {
                     // Demo without the Pebble app (emulator screenshots): as if every code went.
-                    accounts.forEach { it.markOnWatch(it.shown.value) }
+                    accounts.take(slots).forEach { it.markOnWatch(it.shown.value) }
                     BarcodeStore.setDeliveredAt(System.currentTimeMillis())
                 }
                 // Not delivered (watch gone, other app open): the rest won't go either.

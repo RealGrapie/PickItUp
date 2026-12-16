@@ -115,8 +115,17 @@ static void encode(void) {
 }
 
 // Day codes: once a day in a->days has begun, it becomes the account's code and the lines up to
-// it are dropped. Returns whether the code changed.
+// it are dropped. Returns whether the code changed. A last line "<until>|" (no code) says when the
+// last day ends; it stays in a->days (watchapps before 1.6.1 stop reading at it).
 static bool next_day(Account *a, int i) {
+  if (a->format != FORMAT_QR) {
+    // Days left from a Wildberries account that used to sit in this slot: never for an Ozon code.
+    if (a->days[0]) {
+      a->days[0] = '\0';
+      persist_delete(pkey(i, F_DAYS));
+    }
+    return false;
+  }
   time_t now = time(NULL);
   bool changed = false;
   char *p = a->days;
@@ -366,7 +375,16 @@ static Layout layout_for(GRect b) {
   return l;
 }
 
-// "upd today 14:05" while the code is from today, "outdated" from yesterday on.
+// The day code's last day is over: a->days is just the "<until>|" line and that time has passed.
+static bool day_code_expired(const Account *a) {
+  if (a->format != FORMAT_QR || !a->days[0]) return false;
+  const char *bar1 = strchr(a->days, '|');
+  if (!bar1 || strchr(bar1 + 1, '|')) return false;  // still a day to come (or no end known)
+  return (time_t)atoi(a->days) <= time(NULL);
+}
+
+// "upd today 14:05" while the code is from today, "outdated" from yesterday on (a day code: once
+// its last day is over).
 static void account_footer(const Account *a, char *out, size_t n) {
   if (a->status[0]) {
     snprintf(out, n, "%s", a->status);
@@ -381,11 +399,12 @@ static void account_footer(const Account *a, char *out, size_t n) {
   time_t now = time(NULL);
   struct tm upd = *localtime(&a->updated);
   struct tm today = *localtime(&now);
-  if (upd.tm_year == today.tm_year && upd.tm_yday == today.tm_yday) {
+  bool expired = day_code_expired(a);
+  if (!expired && upd.tm_year == today.tm_year && upd.tm_yday == today.tm_yday) {
     char when[8];
     strftime(when, sizeof(when), "%H:%M", &upd);
     snprintf(out, n, "%supd today %s", offline, when);
-  } else if (a->format == FORMAT_QR) {
+  } else if (a->format == FORMAT_QR && !expired) {
     // A day code is today's as long as it was handed out for today (next_day moved on to it).
     snprintf(out, n, "%scode for today", offline);
   } else {
@@ -563,17 +582,21 @@ static void inbox_received(DictionaryIterator *it, void *context) {
   }
   Account *a = &s_acc[i];
   bool shown = i == s_cur;
-  if ((t = dict_find(it, MESSAGE_KEY_Name)) && t->type == TUPLE_CSTRING) {
+  // A code too long to keep: nothing of this account changes (a new name over the old code would
+  // put the code under someone else's name); just the status below says so.
+  Tuple *code = dict_find(it, MESSAGE_KEY_Code);
+  too_long = code && code->type == TUPLE_CSTRING && code->length - 1 > CODE128_MAX_CHARS;
+  if (!too_long && (t = dict_find(it, MESSAGE_KEY_Name)) && t->type == TUPLE_CSTRING) {
     copy_string(a->name, sizeof(a->name), t);
     persist_write_string(pkey(i, F_NAME), a->name);
   }
   // Before the code: it decides how the code gets encoded.
-  if ((t = dict_find(it, MESSAGE_KEY_Format))) {
+  if (!too_long && (t = dict_find(it, MESSAGE_KEY_Format))) {
     a->format = t->value->int32;
     persist_write_int(pkey(i, F_FORMAT), a->format);
     if (shown) encode();
   }
-  if ((t = dict_find(it, MESSAGE_KEY_Code)) && t->type == TUPLE_CSTRING && t->length <= 1) {
+  if ((t = code) && t->type == TUPLE_CSTRING && t->length <= 1) {
     // Empty code = logged out on the phone: forget the stored one, back to the setup screens.
     a->code[0] = a->visible[0] = '\0';
     a->updated = 0;
@@ -586,12 +609,16 @@ static void inbox_received(DictionaryIterator *it, void *context) {
       s_nwidths = 0;
       restart_exit_timer();
     }
-  } else if (t && t->type == TUPLE_CSTRING && t->length - 1 > CODE128_MAX_CHARS) {
+  } else if (too_long) {
     // Cut short it would still scan, as a wrong code: keep the stored one and say so.
-    too_long = true;
   } else if (t && t->type == TUPLE_CSTRING) {
     copy_string(a->code, sizeof(a->code), t);
     persist_write_string(pkey(i, F_CODE), a->code);
+    if (!dict_find(it, MESSAGE_KEY_Days)) {
+      // A code without days (Ozon): days stored for this slot belong to whoever had it before.
+      a->days[0] = '\0';
+      persist_delete(pkey(i, F_DAYS));
+    }
     if (shown) {
       bool first = !s_nwidths;
       encode();
@@ -748,7 +775,8 @@ static void phone_connection(bool connected) {
   redraw();
 }
 
-// Midnight: day codes move on to the new day's (no phone needed).
+// Every hour: day codes move on to the new day's (no phone needed). Hourly, not at the watch's
+// midnight: Wildberries days start at Moscow midnight, whatever the time zone here.
 static void day_changed(struct tm *tick_time, TimeUnits units_changed) {
   next_day_all();
   redraw();
@@ -847,7 +875,7 @@ static void init(void) {
   app_message_register_inbox_received(inbox_received);
   app_message_register_outbox_failed(outbox_failed);
   connection_service_subscribe((ConnectionHandlers){.pebble_app_connection_handler = phone_connection});
-  tick_timer_service_subscribe(DAY_UNIT, day_changed);
+  tick_timer_service_subscribe(HOUR_UNIT, day_changed);
   // Day codes add a few lines of the next days to a message.
   app_message_open(512, 64);
   app_timer_register(300, initial_request, NULL);

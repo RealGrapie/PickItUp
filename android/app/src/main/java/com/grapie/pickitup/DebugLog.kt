@@ -125,7 +125,7 @@ object DebugLog {
         val restricted = context.getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
         val dataSaver = cm.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         "net=$transports ($detailed)" +
-            " doze=" + (if (pm.isDeviceIdleMode) "DEEP" else if (pm.isDeviceLightIdleMode) "light" else "off") +
+            " doze=" + (if (pm.isDeviceIdleMode) "DEEP" else if (android.os.Build.VERSION.SDK_INT >= 33 && pm.isDeviceLightIdleMode) "light" else "off") +
             " saver=" + (if (pm.isPowerSaveMode) "ON" else "off") +
             " exempt=" + (if (pm.isIgnoringBatteryOptimizations(context.packageName)) "yes" else "NO") +
             " bucket=$bucket" + (if (restricted) " BG-RESTRICTED" else "") + (if (dataSaver) " DATA-SAVER" else "") +

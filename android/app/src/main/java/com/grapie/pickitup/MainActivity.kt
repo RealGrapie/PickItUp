@@ -88,6 +88,8 @@ class MainActivity : BaseActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Back after midnight: today's day code at once, not on the next tick.
+        Accounts.list.value.forEach { it.updateShown() }
         watching = BarcodeStore.watchEnabled.value
         if (!watching) return
         Watches.watch(this)
@@ -282,9 +284,14 @@ class MainActivity : BaseActivity() {
         val watchEnabled by BarcodeStore.watchEnabled.collectAsStateWithLifecycle()
         var fullscreen by remember { mutableStateOf(false) }
         var watchSheet by remember { mutableStateOf(false) }
-        // Ticks so "today" turns into "yesterday" at midnight without leaving the screen.
+        // Ticks so "today" turns into "yesterday" at midnight without leaving the screen, and a day
+        // code (Wildberries) moves on to the new day's even with no Pebble to send it to.
         val now by produceState(System.currentTimeMillis()) {
-            while (true) { delay(30_000); value = System.currentTimeMillis() }
+            while (true) {
+                Accounts.list.value.forEach { it.updateShown() }
+                value = System.currentTimeMillis()
+                delay(30_000)
+            }
         }
         // An account was just added: show its page.
         var count by remember { mutableIntStateOf(accounts.size) }

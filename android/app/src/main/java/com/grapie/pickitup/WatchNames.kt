@@ -41,7 +41,14 @@ object WatchNames {
     /** Watch storage keeps one value per key up to 256 bytes: this many days fit with room to spare. */
     private const val MAX_DAYS = 4
 
-    /** The days after today's code as "<from epoch s>|<code>|<text>" lines (watch: next_day()). */
-    fun days(upcoming: List<Barcode>): String =
-        upcoming.take(MAX_DAYS).joinToString("\n") { "${it.validFrom / 1000}|${ascii(it.code)}|${ascii(it.visible)}" }
+    /**
+     * The days after today's code as "<from epoch s>|<code>|<text>" lines (watch: next_day()). When
+     * they all fit, a last line "<until epoch s>|" says when the last one ends, so the watch can tell
+     * an expired code from today's (watchapps before 1.6.1 stop reading at it).
+     */
+    fun days(upcoming: List<Barcode>, until: Long? = null): String {
+        val lines = upcoming.take(MAX_DAYS).map { "${it.validFrom / 1000}|${ascii(it.code)}|${ascii(it.visible)}" }
+        val end = if (until != null && upcoming.size <= MAX_DAYS) listOf("${until / 1000}|") else emptyList()
+        return (lines + end).joinToString("\n")
+    }
 }

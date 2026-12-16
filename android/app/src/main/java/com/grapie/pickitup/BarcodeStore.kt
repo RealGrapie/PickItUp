@@ -20,7 +20,14 @@ data class Barcode(
     val fetchedAt: Long,
     val format: CodeFormat = CodeFormat.CODE128,
     val validFrom: Long = 0,
-)
+) {
+    /** A day code whose day is over (Moscow has no DST: a day is 24 h); an Ozon code never ends. */
+    fun expired(now: Long = System.currentTimeMillis()) = validFrom > 0 && now >= validFrom + DAY_MS
+
+    companion object {
+        const val DAY_MS = 86_400_000L
+    }
+}
 
 /** App-wide settings and state; each account's code and login live in [Account]. */
 object BarcodeStore {

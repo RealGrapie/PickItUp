@@ -21,7 +21,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Unit tests
-        run: chmod +x gradlew && ./gradlew testDebugUnitTest
+        run: chmod +x gradlew && ./gradlew testDebugUnitTest lintDebug
       - name: Release APK
         run: ./gradlew assembleRelease
       - uses: actions/upload-artifact@v7
