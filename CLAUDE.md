@@ -132,11 +132,11 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   auto-exit timer). View mode persists. The backlight is left to the system (user's choice).
 - **Several accounts on the watch**: the phone sends one message per account (`Index`, `Count`,
   `Name` = header line, ASCII via `WatchNames`: "OZON: Mama"), the first account last so a
-  pre-multi-account watchapp keeps it. Only the first 4 go (`BarcodeSync.WATCH_SLOTS`). A slot is
+  pre-multi-account watchapp keeps it. Only the first 6 go (`BarcodeSync.WATCH_SLOTS`, 4 before 1.6.4). A slot is
   never left with another account's data: no code on the phone = empty `Code` (slot cleared), an Ozon
   code goes with an empty `Days` and the watch drops days for non-QR codes (1.6.1, after a reorder WB
   days replaced an Ozon code at midnight). WB `Days` end with a "<until>|" line when all fit: past it
-  the watch footer says "outdated" (the watch re-checks days hourly). The watch keeps up to 4 (account 0 = the old persist keys,
+  the watch footer says "outdated" (the watch re-checks days hourly). The watch keeps up to 6 (account 0 = the old persist keys,
   others 100 + i*4 + field); with 2+ it opens on an accounts menu (MenuLayer), BACK from a code
   returns there, no button refreshes any more (the phone re-fetches stale codes on open; `Index` still goes with every request). A status without
   `Index` (e.g. "Off in phone app") is for all accounts.

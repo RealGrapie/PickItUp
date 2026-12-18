@@ -52,7 +52,7 @@ object BarcodeSync {
     fun isStale(b: Barcode?) = b == null || b.expired() || RefreshSchedule.isStale(b.fetchedAt)
 
     /** The watch keeps this many accounts; the rest stay on the phone. */
-    const val WATCH_SLOTS = 4
+    const val WATCH_SLOTS = 6
 
     /** Called from the UI. */
     fun refreshAndSend(context: Context, account: Account = Accounts.active) = scope.launch {

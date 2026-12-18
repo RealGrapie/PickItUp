@@ -52,7 +52,7 @@ static Layer *s_canvas;
 
 // Several accounts (family): each has its own code; one is shown at a time. The first one keeps
 // the persist keys of the single-account versions, so an update needs no migration.
-#define MAX_ACCOUNTS 4
+#define MAX_ACCOUNTS 6  // persist: ~300 bytes each (of 4 KB); aplite RAM: ~330 bytes each
 #define PERSIST_COUNT 7
 #define PERSIST_CURRENT 8
 #define PERSIST_NAME0 9
