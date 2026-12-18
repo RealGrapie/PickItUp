@@ -14,6 +14,7 @@ class PickItUpApp : Application() {
         Accounts.init(this)  // after BarcodeStore (demo mode); migrates the 1.x login
         Watches.init(this)
         Updater.init(this)
+        WatchappUpdater.init(this)
         Net.init(this)
         SessionProbe.init(this)
         RefreshJobService.schedule(this)

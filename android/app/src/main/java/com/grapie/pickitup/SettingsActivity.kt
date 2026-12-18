@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -125,6 +126,7 @@ class SettingsActivity : BaseActivity() {
         var confirmRemove by rememberSaveable { mutableStateOf<String?>(null) }
         val accounts by Accounts.list.collectAsStateWithLifecycle()
         var showAbout by rememberSaveable { mutableStateOf(false) }
+        var storeDialog by rememberSaveable { mutableStateOf(false) }
 
         TopBarScreen(s.settings, onBack) {
             AppearanceSection()
@@ -238,9 +240,13 @@ class SettingsActivity : BaseActivity() {
                 val autoCheck by Updater.autoCheck.collectAsStateWithLifecycle()
                 SwitchRow(s.autoCheckLabel, s.autoCheckHint, autoCheck, Updater::setAutoCheck)
                 val beta by Updater.beta.collectAsStateWithLifecycle()
-                SwitchRow(s.betaLabel, s.betaHint, beta, Updater::setBeta)
+                SwitchRow(s.betaLabel, s.betaHint, beta) { on ->
+                    Updater.setBeta(on)
+                    if (!on && WatchappUpdater.needsStore()) storeDialog = true
+                }
             }
             UpdateCard()
+            WatchappCard()
         }
 
         if (showAbout) AboutSheet { showAbout = false }
@@ -259,6 +265,19 @@ class SettingsActivity : BaseActivity() {
                 },
                 confirmButton = {},
                 dismissButton = { TextButton(onClick = { choosing.value = false }) { Text(s.cancel) } },
+            )
+        }
+
+        if (storeDialog) {
+            AlertDialog(
+                onDismissRequest = { storeDialog = false },
+                icon = { Icon(painterResource(R.drawable.ic_watch), null) },
+                title = { Text(s.watchappStoreTitle) },
+                text = { Text(s.watchappStoreText) },
+                confirmButton = {
+                    TextButton(onClick = { storeDialog = false; WatchappUpdater.openStore(this@SettingsActivity) }) { Text(s.watchappStoreOpen) }
+                },
+                dismissButton = { TextButton(onClick = { storeDialog = false }) { Text(s.later) } },
             )
         }
 

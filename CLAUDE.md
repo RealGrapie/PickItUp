@@ -31,6 +31,7 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   RefreshSchedule.kt    interval / daily refresh math;  RefreshJobService.kt  background job
   Updater.kt            update check (GitHub Releases API) + APK download -> PackageInstaller session
   InstallReceiver.kt    installer session result: shows the system confirmation when needed
+  WatchappUpdater.kt    beta watchapp: release .pbw -> Core Devices; back to the appstore page
 ```
 
 ## Identity
@@ -108,7 +109,7 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   identical pending job (re-scheduling resets the period) and never throws. Needs
   ACCESS_NETWORK_STATE (a missing one crashed the app at start) and RECEIVE_BOOT_COMPLETED.
   Test with `adb shell cmd jobscheduler run -f com.grapie.pickitup 1001`.
-- AppMessage keys: `Code`, `Visible`, `Updated`, `Request`, `Status`, `Timeout`, `Index`, `Count`, `Name` — defined in both
+- AppMessage keys: `Code`, `Visible`, `Updated`, `Request`, `Status`, `Timeout`, `Index`, `Count`, `Name`, `Format`, `Days`, `Version` — defined in both
   `watch/package.json` and `WatchKeys`; keep in sync. Status strings `Log in on phone`,
   `Updating...`, `Update failed` are shared between BarcodeSync and main.c. An empty `Code` (sent
   while logged out, e.g. right after logout) makes the watch delete its stored code. After
@@ -185,6 +186,16 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   `1.6-beta.1` < `1.6-beta.2` < `1.6-rc.1` < `1.6`. A beta = a GitHub release marked
   "pre-release", tag `v1.6-beta.1`, `versionName` the same; the build-time `versionCode` keeps it
   above the stable build made before it, and the stable 1.6 built later above the beta.
+  Beta watchapp (`WatchappUpdater`, 1.6.4): the watchapp sends its version (`Version`, set from
+  package.json by wscript as `WATCH_VERSION`) with every request. With beta on, `Updater.check` passes
+  the newest release's `.pbw` asset: downloaded to `cache/watchapp/`, `versionLabel` read from its
+  appinfo.json; newer than the watch's (or the watch never said = 1.6.3 and older) -> `WatchappCard`
+  (main + settings, "I have a Pebble" only). "Install" opens the file in Core Devices (FileProvider
+  content URI, ACTION_VIEW, package `coredevices.coreapp`): no API for a silent install. Tested on the
+  Xiaomi: sideload over a sideload installs at once; over the store copy it asks "Replace?" (erases the
+  watchapp's data) + a permission review. Beta switch off with a version we handed over pending ->
+  dialog -> `pebble://appstore/<id>?source=<Pebble feed>` = our appstore page in Core Devices ("Add To
+  Watch" there asks "Replace?" too). A `file://` pbw is unreadable for Core Devices (use content URIs).
 
 ## Hard-won rules
 
@@ -351,7 +362,7 @@ contain session tokens too; the original research captures were removed once the
 
 Not planned (dropped by the user): a watch "Outdated" screen instead of the old code (built
 2026-11-02, patch in `backup/watch-outdated-screen.patch`, gitignored), teens barcode, launching the watchapp from the phone,
-an in-app watchapp updater (the Pebble app updates it from the stores), Ozon orders / notifications, Pochta Rossii (code = on-device TOTP after a DSKPP device
+an in-app watchapp updater for stable releases (the Pebble app updates it from the stores; beta has one), Ozon orders / notifications, Pochta Rossii (code = on-device TOTP after a DSKPP device
 registration, see `research/pochta-pickup-code.md`; too hard, hardly used; dropped 2026-11-28),
 CDEK (worked in 1.6-beta.4: PKCE login, pickup codes, sending orders; dropped 2026-12-01; patches +
 `CdekClient.kt` in `backup/cdek/`, gitignored, notes in `research/cdek-pickup-code.md`).

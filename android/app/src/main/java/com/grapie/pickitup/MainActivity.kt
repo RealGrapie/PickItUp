@@ -216,6 +216,7 @@ class MainActivity : BaseActivity() {
                 val vpn by Net.vpn.collectAsStateWithLifecycle()
                 AnimatedVisibility(vpn) { VpnCard(Modifier.padding(bottom = 16.dp)) }
                 UpdateCard(Modifier.padding(bottom = 16.dp), skippable = true)
+                WatchappCard(Modifier.padding(bottom = 16.dp), skippable = true)
             }
         }
     }
@@ -370,6 +371,7 @@ class MainActivity : BaseActivity() {
                         AnimatedVisibility(loginNeeded) { SessionCard(a, fresh = code == null) }
                         AnimatedVisibility(vpn && !demo) { VpnCard() }
                         UpdateCard(skippable = true)
+                        WatchappCard(skippable = true)
                         if (canRefresh) {
                             Text(
                                 s.pullHint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

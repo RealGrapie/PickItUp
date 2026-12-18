@@ -18,6 +18,7 @@ class WatchListenerService : BasePebbleListenerService() {
         val kind = (request.value as? Number)?.toInt() ?: WatchKeys.REQUEST_CACHED
         val s = AppSettings.strings()
         val index = (data[WatchKeys.INDEX]?.value as? Number)?.toInt()
+        (data[WatchKeys.VERSION]?.value as? String)?.let(WatchappUpdater::onWatchVersion)
         // UP refreshes the code shown on the watch: say whose.
         if (kind == WatchKeys.REQUEST_REFRESH) BarcodeStore.log(s.logWatchAskedRefresh, Accounts.list.value.getOrNull(index ?: 0))
         else BarcodeStore.log(s.logWatchAsked)

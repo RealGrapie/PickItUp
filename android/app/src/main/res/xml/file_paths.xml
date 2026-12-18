@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the debug log copy is shared (DebugLog.share). -->
+<!-- The debug log copy (DebugLog.share) and the beta watchapp opened in Core Devices. -->
 <paths>
     <cache-path name="share" path="share/" />
+    <cache-path name="watchapp" path="watchapp/" />
 </paths>

@@ -31,6 +31,8 @@ object WatchKeys {
     const val FORMAT = 10009u
     /** The days after today's code: "<from epoch s>|<code>|<text>" lines, for the midnight switch. */
     const val DAYS = 10010u
+    /** The watchapp's version, with every request (watchapp 1.6.4+): beta watchapp card. */
+    const val VERSION = 10011u
 
     const val REQUEST_CACHED = 1
     const val REQUEST_REFRESH = 2

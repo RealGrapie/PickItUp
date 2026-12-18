@@ -19,7 +19,11 @@ import java.net.URL
 import java.security.MessageDigest
 
 /** A GitHub release newer than the installed app. */
-data class Release(val version: String, val apkUrl: String, val notes: String, val apkSha256: String = "")
+/** [pbwUrl]: its watchapp, empty if none is attached. */
+data class Release(
+    val version: String, val apkUrl: String, val notes: String, val apkSha256: String = "",
+    val pbwUrl: String = "", val pbwSha256: String = "",
+)
 
 /**
  * Updates from GitHub Releases: [check] reads the latest release (by itself once per app launch,
@@ -150,6 +154,9 @@ object Updater {
                 else -> State.UP_TO_DATE
             }
             if (r.isSuccess) {
+                // The beta watchapp follows the newest release, even one whose app is installed already.
+                if (beta.value) WatchappUpdater.onRelease(rel?.version.orEmpty(), rel?.pbwUrl.orEmpty(), rel?.pbwSha256.orEmpty())
+                else WatchappUpdater.onBetaOff()
                 val newer = rel?.takeIf { isNewer(it.version, installed) }
                 available.value = newer
                 prefs.edit().apply {
@@ -191,14 +198,18 @@ object Updater {
     /** null = no APK attached. */
     private fun release(json: JSONObject): Release? {
         val assets = json.optJSONArray("assets") ?: return null
-        val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { it.optString("name").endsWith(".apk") } ?: return null
+        val all = (0 until assets.length()).map { assets.getJSONObject(it) }
+        val apk = all.firstOrNull { it.optString("name").endsWith(".apk") } ?: return null
+        val pbw = all.firstOrNull { it.optString("name").endsWith(".pbw") }
+        fun JSONObject.sha() = optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:").orEmpty()
         return Release(
             json.getString("tag_name").removePrefix("v"),
             apk.getString("browser_download_url"),
             json.optString("body").replace("\r\n", "\n").trim(),
             // "sha256:<hex>" since GitHub publishes asset digests; older assets have none.
-            apk.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:").orEmpty(),
+            apk.sha(),
+            pbw?.getString("browser_download_url").orEmpty(),
+            pbw?.sha().orEmpty(),
         )
     }
 

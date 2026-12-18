@@ -3,6 +3,7 @@
 #
 # Feel free to customize this to your needs.
 #
+import json
 import os.path
 
 top = '.'
@@ -21,6 +22,12 @@ def configure(ctx):
     Universal configuration: add your change prior to calling ctx.load('pebble_sdk').
     """
     ctx.load('pebble_sdk')
+
+    # The watchapp tells the phone its version (beta watchapp card on the phone).
+    with open(ctx.path.find_node('package.json').abspath()) as f:
+        version = json.load(f)['version']
+    for platform in ctx.env.TARGET_PLATFORMS:
+        ctx.all_envs[platform].append_value('DEFINES', 'WATCH_VERSION="{}"'.format(version))
 
     # DEMO=1 pebble build  -> built-in sample barcode so the emulator shows something.
     if os.environ.get('DEMO'):

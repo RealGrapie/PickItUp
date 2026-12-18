@@ -304,6 +304,38 @@ fun UpdateCard(modifier: Modifier = Modifier, skippable: Boolean = false) {
 }
 
 /**
+ * Beta channel: the release's watchapp is newer than the one on the watch. "Install" opens it in
+ * Core Devices, which asks and installs it ([WatchappUpdater]). Only with "I have a Pebble" on.
+ */
+@Composable
+fun WatchappCard(modifier: Modifier = Modifier, skippable: Boolean = false) {
+    val s = LocalStrings.current
+    val release by WatchappUpdater.available.collectAsStateWithLifecycle()
+    val skipped by WatchappUpdater.skipped.collectAsStateWithLifecycle()
+    val watchEnabled by BarcodeStore.watchEnabled.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val r = release ?: return
+    if (!watchEnabled || skippable && r.version == skipped) return
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val on = MaterialTheme.colorScheme.onSecondaryContainer
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_watch), null, tint = on, modifier = Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.watchappUpdate, style = MaterialTheme.typography.titleMedium, color = on)
+                    Text(s.version(r.version) + " · " + s.betaTag, style = MaterialTheme.typography.bodyMedium, color = on)
+                }
+                if (skippable) IconButton({ WatchappUpdater.skip(r.version) }, Modifier.size(32.dp)) {
+                    Icon(painterResource(R.drawable.ic_close), s.skipUpdate, tint = on)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            PillButton(s.watchappInstall, R.drawable.ic_download, { WatchappUpdater.install(context) }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
  * A drag up inside a sheet only scrolls its content and never pulls the sheet itself above its
  * open position: with content that just fits the screen the sheet kept bouncing between the
  * screen top and its own height ("shaking"). Put before verticalScroll.

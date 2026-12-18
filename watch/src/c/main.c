@@ -23,6 +23,10 @@
 
 #define DEFAULT_TIMEOUT_S 120  // until the phone sends the user's choice; 0 = never
 
+#ifndef WATCH_VERSION
+#define WATCH_VERSION "0"  // set from package.json by wscript
+#endif
+
 #define REQUEST_CACHED 1   // send what you have, refresh if stale
 #define REQUEST_REFRESH 2  // re-fetch from Ozon now
 
@@ -514,6 +518,7 @@ static void send_request(void *data) {
   }
   dict_write_int32(it, MESSAGE_KEY_Request, s_request_kind);
   dict_write_int32(it, MESSAGE_KEY_Index, s_cur);  // the code shown (for a REFRESH request)
+  dict_write_cstring(it, MESSAGE_KEY_Version, WATCH_VERSION);  // for the beta watchapp card
   app_message_outbox_send();
 }
 

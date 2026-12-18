@@ -1,7 +1,7 @@
 {
   "name": "pickitup",
   "author": "Grapie",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "keywords": [
     "pebble-app"
   ],
@@ -35,7 +35,8 @@
       "Count": 10007,
       "Name": 10008,
       "Format": 10009,
-      "Days": 10010
+      "Days": 10010,
+      "Version": 10011
     },
     "companionApp": {
       "android": {
