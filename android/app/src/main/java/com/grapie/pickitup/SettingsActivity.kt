@@ -127,6 +127,8 @@ class SettingsActivity : BaseActivity() {
         val accounts by Accounts.list.collectAsStateWithLifecycle()
         var showAbout by rememberSaveable { mutableStateOf(false) }
         var storeDialog by rememberSaveable { mutableStateOf(false) }
+        val showBackup = rememberSaveable { mutableStateOf(false) }
+        BackupHost(showBackup)
 
         TopBarScreen(s.settings, onBack) {
             AppearanceSection()
@@ -244,6 +246,7 @@ class SettingsActivity : BaseActivity() {
                     Updater.setBeta(on)
                     if (!on && WatchappUpdater.needsStore()) storeDialog = true
                 }
+                NavRow(R.drawable.ic_import_export, s.backupTitle, s.backupHint) { showBackup.value = true }
             }
             UpdateCard()
             WatchappCard()
@@ -364,6 +367,131 @@ class SettingsActivity : BaseActivity() {
     }
 
     /** "About" as a modal bottom sheet: opens fully, closes with a swipe down, a scrim tap or back. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun BackupHost(show: MutableState<Boolean>) {
+        val s = LocalStrings.current
+        val scope = rememberCoroutineScope()
+        // Only for the export: an import takes whatever sign-in the file has, if the user wants it.
+        var withSignIn by rememberSaveable { mutableStateOf(false) }
+        fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+        val save = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) scope.launch {
+                runCatching {
+                    // CookieManager wants the main thread; the file is small.
+                    val text = Backup.export(this@SettingsActivity, withSignIn)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    }
+                }.onSuccess { say(s.backupSaved) }.onFailure { say(it.message ?: it.javaClass.simpleName) }
+            }
+        }
+        class Asking(val parsed: Backup.Parsed, val uri: Uri, val deletable: Boolean)
+        var asking by remember { mutableStateOf<Asking?>(null) }
+        val open = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) scope.launch {
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                        val parsed = Backup.parse(text)
+                        // Can the provider delete it (a cloud file or a read-only folder may not)?
+                        val deletable = parsed.hasSignIn && runCatching {
+                            contentResolver.query(uri, arrayOf(android.provider.DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
+                                it.moveToFirst() && it.getInt(0) and android.provider.DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0
+                            } ?: false
+                        }.getOrDefault(false)
+                        Asking(parsed, uri, deletable)
+                    }
+                }.onSuccess { asking = it }
+                    .onFailure { say(if (it is IllegalArgumentException) s.backupBad else it.message ?: it.javaClass.simpleName) }
+            }
+        }
+        fun load(a: Asking, replace: Boolean, signIn: Boolean, delete: Boolean) {
+            runCatching { Backup.import(this, a.parsed, replace, signIn) }.onSuccess { r ->
+                var text = s.backupLoaded(r.accounts)
+                if (r.skipped > 0) text += "\n" + s.backupSkipped(r.skipped)
+                // Only once its sign-in is here: the file may be the one copy of it.
+                if (delete && signIn && r.accounts > 0) {
+                    val gone = runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, a.uri) }.getOrDefault(false)
+                    text += "\n" + if (gone) s.backupDeleted else s.backupNotDeleted
+                }
+                say(text)
+            }.onFailure { say(it.message ?: it.javaClass.simpleName) }
+        }
+
+        if (show.value) ModalBottomSheet(onDismissRequest = { show.value = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.fillMaxWidth().noSheetOverdrag().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                Text(s.backupTitle, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
+                SwitchRow(s.backupSignIn, s.backupSignInHint, withSignIn) { withSignIn = it }
+                AnimatedVisibility(withSignIn, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    ) {
+                        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Ic(R.drawable.ic_warning, Modifier.size(20.dp), MaterialTheme.colorScheme.onErrorContainer)
+                            Text(s.backupWarn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
+                NavRow(R.drawable.ic_upload, s.backupExport, s.backupExportHint) {
+                    show.value = false
+                    val day = java.time.LocalDate.now()
+                    save.launch("PickItUp-settings-$day${if (withSignIn) "-signin" else ""}.json")
+                }
+                NavRow(R.drawable.ic_download, s.backupImport, s.backupImportHint) {
+                    show.value = false
+                    open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }
+            }
+        }
+
+        asking?.let { a ->
+            // On by default: a file with sign-in was made with it on purpose. Deleting it is a choice.
+            var signIn by remember(a) { mutableStateOf(a.parsed.hasSignIn) }
+            var delete by remember(a) { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { asking = null },
+                icon = { Ic(R.drawable.ic_import_export) },
+                title = { Text(s.backupFound) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.backupFoundHint)
+                        a.parsed.accounts.forEach { acc ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Ic(if (acc.signedIn) R.drawable.ic_key else R.drawable.ic_person, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(acc.label(), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        if (a.parsed.hasSignIn) CheckRow(s.backupWithSignIn, null, signIn) { signIn = it }
+                        if (a.deletable && signIn) CheckRow(s.backupDelete, s.backupDeleteHint, delete) { delete = it }
+                    }
+                },
+                confirmButton = {
+                    Row {
+                        TextButton(onClick = { asking = null; load(a, replace = false, signIn, delete) }) { Text(s.backupAdd) }
+                        TextButton(onClick = { asking = null; load(a, replace = true, signIn, delete) }) { Text(s.backupReplace) }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { asking = null }) { Text(s.cancel) } },
+            )
+        }
+    }
+
+    @Composable
+    private fun CheckRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onChange(!checked) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked, onChange)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun AboutSheet(onClose: () -> Unit) {

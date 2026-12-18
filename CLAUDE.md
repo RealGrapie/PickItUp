@@ -32,6 +32,7 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   Updater.kt            update check (GitHub Releases API) + APK download -> PackageInstaller session
   InstallReceiver.kt    installer session result: shows the system confirmation when needed
   WatchappUpdater.kt    beta watchapp: release .pbw -> Core Devices; back to the appstore page
+  Backup.kt             settings + accounts to a JSON file and back (sign-in only when asked)
 ```
 
 ## Identity
@@ -196,6 +197,19 @@ android/       Kotlin/Compose companion, package com.grapie.pickitup, PebbleKit2
   watchapp's data) + a permission review. Beta switch off with a version we handed over pending ->
   dialog -> `pebble://appstore/<id>?source=<Pebble feed>` = our appstore page in Core Devices ("Add To
   Watch" there asks "Replace?" too). A `file://` pbw is unreadable for Core Devices (use content URIs).
+
+- **Move to another phone** (`Backup`, settings -> About, after 1.6.1-beta.2): a bottom sheet with export /
+  import through the system file picker (as in BooruClient). Settings that move: `Backup.SETTINGS`
+  (theme, language, refresh schedule, watch flags, update switches; not demo, journal, battery prompt).
+  Accounts go as provider + name; "With sign-in" (off by default, red warning) adds each account's
+  preferences (code, WB token, Ozon site...) minus `onWatchAt`/`lastError` and its cookies
+  (`getCookie` of its sites, put back as `.domain`, Path=/, Secure, a year; `__Host-` without a domain;
+  only the marketplace's own https hosts are accepted). Import dialog: accounts listed, "With sign-in"
+  (on if the file has it), "Delete the file after importing", Add (accounts only, after these) /
+  Replace (settings + accounts instead of these; settings missing in the file go back to defaults).
+  `Accounts.restore` makes a new account (new WebView profile) and fills it. Tested on the Xiaomi:
+  export with sign-in -> Replace -> all 3 accounts logged in and refreshed (Ozon x2 + WB).
+  A moved login lives on one phone only: the first token rotation logs the other one out.
 
 ## Hard-won rules
 

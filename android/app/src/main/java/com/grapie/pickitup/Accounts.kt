@@ -214,6 +214,28 @@ object Accounts {
         return account
     }
 
+    /**
+     * An account from a settings file ([Backup]): a new one, then [values] go into its preferences
+     * (code, WB token...) and [cookies] (url -> "a=1; b=2") into its own WebView profile.
+     */
+    fun restore(provider: Provider, name: String, values: org.json.JSONObject?, cookies: Map<String, String>): Account {
+        val added = add(provider)
+        if (values != null) Backup.writePrefs(accountPrefs(added.id), values)
+        if (cookies.isNotEmpty()) {
+            val jar = WebProfiles.cookies(added.profile)
+            cookies.forEach { (url, header) -> Backup.setCookies(jar, url, header) }
+            jar.flush()
+        }
+        rename(added, name)
+        // Read again: the Account read its preferences when it was made.
+        val fresh = load(added.id)!!
+        fresh.setLoggedIn(provider.client.isLoggedIn(fresh))
+        fresh.updateShown()
+        list.value = list.value.map { if (it.id == added.id) fresh else it }
+        DebugLog.d("accounts", "restored ${added.id} from a file (${values?.length() ?: 0} values, ${cookies.size} sites, logged in ${fresh.loggedIn.value})")
+        return fresh
+    }
+
     /** Logs out and forgets the account, its code and (if not the default one) its WebView profile. */
     fun remove(account: Account) {
         if (list.value.size <= 1 || account !in list.value) return
@@ -221,6 +243,8 @@ object Accounts {
         list.value = list.value - account
         saveIds()
         prefs.edit().remove("${account.id}.provider").remove("${account.id}.profile").remove("${account.id}.name").apply()
+        // After logout's own write (apply) has landed, or it brings the file back with the old code.
+        account.clientPrefs().edit().clear().commit()
         context.deleteSharedPreferences("account_${account.id}")
         // Fails while a WebView still uses it (a page settling): its cookies are gone anyway.
         if (account.profile != WebProfiles.DEFAULT) runCatching { androidx.webkit.ProfileStore.getInstance().deleteProfile(account.profile) }
